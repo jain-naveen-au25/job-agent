@@ -1,0 +1,29 @@
+# Copy to config.yaml and edit.
+
+resume: resume.pdf            # your master resume: .pdf, .docx, .tex, .md or .txt
+
+search:
+  roles: ["Software Engineer", "Backend Engineer", "SDE"]
+  locations: ["Bangalore", "Hyderabad", "Pune", "Remote"]
+  country: in                 # Adzuna/JSearch country code
+  max_job_age_days: 14
+  min_score: 70               # only prepare jobs Claude scores at least this high
+  max_per_run: 10             # jobs tailored and drafted per run (also caps Claude usage)
+  exclude_keywords: ["intern", "unpaid", "commission"]
+
+sources:
+  adzuna:     { enabled: true,  pages: 1 }     # needs ADZUNA_APP_ID / ADZUNA_APP_KEY
+  jsearch:    { enabled: true,  pages: 1 }     # needs RAPIDAPI_KEY; covers LinkedIn, Naukri, Indeed via Google Jobs
+  remotive:   { enabled: true }                # remote jobs, no key
+  # Company career boards. Open a company's careers page; if the URL is boards.greenhouse.io/<token>
+  # or jobs.lever.co/<token>, add <token> here. A wrong token only logs a failure for that source.
+  greenhouse: { enabled: true,  companies: [] }   # e.g. ["somecompany"]
+  lever:      { enabled: true,  companies: [] }
+  linkedin:   { enabled: false, pages: 1 }     # logged-out listings, slow, may get IP-blocked (see agent/sources/linkedin.py)
+
+claude:
+  model: null                 # null = Claude Code default; or "sonnet" / "opus" to pin one
+
+sender:
+  name: ""                    # defaults to the name on your resume
+  email: ""                   # defaults to GMAIL_ADDRESS

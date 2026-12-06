@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Personal data and generated files
+config.yaml
+*.pdf
+data/
+output/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
