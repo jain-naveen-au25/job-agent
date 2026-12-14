@@ -107,6 +107,10 @@ def test_prefilter(project):
     assert matcher.prefilter(make_job("1"), st, prof) is None
     assert matcher.prefilter(make_job("2", title="Principal Engineer"), st, prof) == "too senior for profile"
     assert matcher.prefilter(make_job("3", desc="short"), st, prof) == "no usable description"
+    st.exclude_keywords = ["intern"]
+    assert matcher.prefilter(make_job("4", company="Fluence International"), st, prof) is None
+    assert matcher.prefilter(make_job("5", title="Internal Tools Engineer"), st, prof) is None
+    assert matcher.prefilter(make_job("6", title="Backend Intern"), st, prof) == "excluded keyword 'intern'"
 
 
 def test_contacts():
@@ -120,6 +124,40 @@ def test_contacts():
     assert picked == ("priya@a.com", "Priya")
 
 
+def test_score_survives_failed_batch(monkeypatch):
+    from agent import llm
+
+    def fake_ask_json(prompt, **kw):
+        if "id: t:1" in prompt:
+            raise llm.LLMError("timed out")
+        return [{"id": "t:6", "score": 70, "reason": "ok"}]
+
+    monkeypatch.setattr(llm, "ask_json", fake_ask_json)
+    jobs = [make_job(str(i), title=f"Engineer {i}") for i in range(1, 7)]
+    failed = set()
+    out = matcher.score(jobs, {}, batch=5, failed=failed, log=lambda *_: None)
+    assert failed == {f"t:{i}" for i in range(1, 6)}
+    assert out == {"t:6": (70, "ok")}
+
+
+def test_jsearch_falls_back_on_404(monkeypatch):
+    import requests
+
+    calls = []
+
+    def fake_get_json(url, **kw):
+        calls.append(url)
+        if url.endswith("/search-v2"):
+            resp = requests.Response()
+            resp.status_code = 404
+            raise requests.HTTPError("404", response=resp)
+        return {"data": []}
+
+    monkeypatch.setattr(jsearch, "get_json", fake_get_json)
+    assert jsearch._get({}, {}) == {"data": []}
+    assert [u.rsplit("/", 1)[1] for u in calls] == ["search-v2", "search"]
+
+
 def test_source_parsers():
     a = adzuna.parse({"results": [{"id": 7, "title": "SWE", "company": {"display_name": "X"},
                                    "location": {"display_name": "Pune"}, "redirect_url": "u",
@@ -129,6 +167,8 @@ def test_source_parsers():
                                  "employer_website": "https://www.y.com/about", "job_city": "Pune",
                                  "job_country": "IN", "job_is_remote": True, "job_description": "d"}]})
     assert j[0].company_domain == "y.com" and "(remote)" in j[0].location
+    v2 = jsearch.parse({"data": {"jobs": [{"job_id": "w", "job_title": "SDE", "employer_name": "Y"}], "cursor": "c"}})
+    assert v2[0].key == "jsearch:w"
     r = remotive.parse({"jobs": [{"id": 1, "title": "SWE", "company_name": "Z", "url": "u", "description": "<p>hi</p>"}]})
     assert r[0].description == "hi"
     g = ats.parse_greenhouse("acme", {"jobs": [{"id": 5, "title": "Software Engineer II", "absolute_url": "u",

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 from . import llm
@@ -16,7 +17,9 @@ def prefilter(job: Job, settings, profile: dict) -> str | None:
     if not job.description or len(job.description) < 150:
         return "no usable description"
     for kw in settings.exclude_keywords:
-        if kw in title or kw in job.company.lower():
+        # whole words only, so "intern" doesn't drop "International" or "Internal Tools"
+        pattern = rf"\b{re.escape(kw)}\b"
+        if re.search(pattern, title) or re.search(pattern, job.company.lower()):
             return f"excluded keyword '{kw}'"
     if profile.get("years_experience", 99) < 6 and any(w in title + " " for w in SENIOR_WORDS):
         return "too senior for profile"
@@ -48,7 +51,10 @@ Return a JSON array, one item per job, in the same order:
 [{{"id": "<id>", "score": <int>, "reason": "<one short sentence>"}}]"""
 
 
-def score(jobs: list[Job], profile: dict, model: str | None = None, batch: int = 8) -> dict[str, tuple[int, str]]:
+def score(jobs: list[Job], profile: dict, model: str | None = None, batch: int = 5,
+          failed: set[str] | None = None, log=print) -> dict[str, tuple[int, str]]:
+    """Score jobs in batches. A batch that errors or times out is logged and its job keys
+    are added to `failed`, so the caller can leave them for the next run."""
     out: dict[str, tuple[int, str]] = {}
     for i in range(0, len(jobs), batch):
         chunk = jobs[i : i + batch]
@@ -57,7 +63,15 @@ def score(jobs: list[Job], profile: dict, model: str | None = None, batch: int =
             f"Description:\n{j.description[:2500]}"
             for j in chunk
         )
-        result = llm.ask_json(SCORE_PROMPT.format(profile=json.dumps(profile, indent=1), jobs=listing), model=model)
+        try:
+            result = llm.ask_json(SCORE_PROMPT.format(profile=json.dumps(profile, indent=1), jobs=listing),
+                                  model=model, effort="low")
+        except llm.LLMError as e:
+            log(f"  batch {i // batch + 1} failed, will retry next run: {e}")
+            if failed is not None:
+                failed.update(j.key for j in chunk)
+            continue
+        log(f"  scored {min(i + batch, len(jobs))}/{len(jobs)}")
         for item in result if isinstance(result, list) else []:
             try:
                 out[str(item["id"])] = (int(item["score"]), str(item.get("reason", "")))

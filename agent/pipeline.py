@@ -63,13 +63,20 @@ class Agent:
             else:
                 keep.append(j)
         self.log(f"Scoring {len(keep)} jobs with Claude ({len(pending) - len(keep)} filtered out)...")
-        scores = matcher.score(keep, self.profile, self.s.claude_model)
+        failed: set[str] = set()
+        scores = matcher.score(keep, self.profile, self.s.claude_model, failed=failed, log=self.log)
         for j in keep:
+            if j.key in failed:
+                continue  # stays "new" and is retried next run
             if j.key in scores:
                 sc, why = scores[j.key]
                 self.store.update(j, score=sc, score_reason=why,
                                   status="scored" if sc >= self.s.min_score else "skipped",
                                   note="" if sc >= self.s.min_score else "below min_score")
+            else:
+                # Claude left it out of its reply; without this it stays "new" and is
+                # re-sent on every run forever.
+                self.store.update(j, status="skipped", note="no score returned")
         good = self.store.by_status("scored")
         self.log(f"{len(good)} jobs at or above score {self.s.min_score}.")
 

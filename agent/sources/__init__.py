@@ -14,7 +14,9 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (job-agent; personal use)"}
 
 def get_json(url: str, **kw):
     r = requests.get(url, headers={**HEADERS, **kw.pop("headers", {})}, timeout=30, **kw)
-    r.raise_for_status()
+    if not r.ok:
+        detail = r.text.strip().replace("\n", " ")[:200]
+        raise requests.HTTPError(f"{r.status_code} from {urlparse(r.url).netloc}: {detail or r.reason}", response=r)
     return r.json()
 
 
