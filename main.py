@@ -6,6 +6,7 @@
   python main.py prepare    # tailor the resume, find a recruiter, save Gmail drafts
   python main.py run        # search + score + prepare
   python main.py list       # show tracked jobs
+  python main.py dashboard  # web dashboard at http://127.0.0.1:5000
 """
 import argparse
 import json
@@ -16,10 +17,16 @@ from agent.pipeline import Agent
 
 def main():
     ap = argparse.ArgumentParser(description="Find jobs, tailor your resume, draft recruiter emails.")
-    ap.add_argument("command", choices=["profile", "search", "score", "prepare", "run", "list"])
+    ap.add_argument("command", choices=["profile", "search", "score", "prepare", "run", "list", "dashboard"])
     ap.add_argument("--limit", type=int, help="max jobs to prepare this run")
     ap.add_argument("--status", help="filter for `list` (new, scored, skipped, prepared, drafted, error)")
+    ap.add_argument("--port", type=int, default=5000, help="port for `dashboard`")
     args = ap.parse_args()
+
+    if args.command == "dashboard":
+        from agent.web import serve
+        serve(load_settings("."), port=args.port)
+        return
 
     agent = Agent(load_settings("."))
     if args.command == "profile":

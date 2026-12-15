@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
+from dataclasses import replace
 
 from . import contacts, emailer, matcher, sources, tailor
 from .config import Settings
@@ -87,39 +88,73 @@ class Agent:
         if not queue:
             self.log("Nothing to prepare. Run `search` and `score` first.")
             return
-        can_draft = bool(self.s.gmail_address and self.s.gmail_app_password)
         for j in queue:
-            self.log(f"\n[{j.score}] {j.title} @ {j.company}")
-            try:
-                tailored = tailor.tailor(self.resume, j, self.s.claude_model)
-                pdf, _ = tailor.write_outputs(tailored, j, self.s.output_dir)
-                folder = pdf.parent
-                email, name, how = contacts.find_contact(j, self.s.hunter_api_key)
-                self.log(f"  resume: {folder.name}/  |  contact: {email or 'none'} ({how})")
-
-                mail = emailer.compose(j, self.profile, tailored, name, self.s.claude_model)
-                sender = self.s.sender_email or self.s.gmail_address or self.profile.get("email", "")
-                msg = emailer.build_message(self.s.sender_name or self.profile.get("name", ""), sender,
-                                            email or "", mail["subject"], mail["body"], pdf)
-                emailer.save_eml(msg, folder)
-                (folder / "job.md").write_text(
-                    f"# {j.title} at {j.company}\n\n- Score: {j.score} ({j.score_reason})\n- Location: {j.location}\n"
-                    f"- Apply: {j.url}\n- Contact: {email or 'none found'} {('(' + name + ')') if name else ''} via {how}\n"
-                    f"- Keywords covered: {', '.join(tailored.get('matched_keywords', []))}\n"
-                    f"- Gaps (not added, you lack these): {', '.join(tailored.get('missing_keywords', []))}\n\n"
-                    f"## Email\n\nSubject: {mail['subject']}\n\n{mail['body']}\n\n## Job description\n\n{j.description}\n"
-                )
-                status = "prepared"
-                if email and can_draft:
-                    emailer.save_gmail_draft(msg, self.s.gmail_address, self.s.gmail_app_password)
-                    status = "drafted"
-                    self.log("  Gmail draft saved, ready for you to review and send.")
-                self.store.update(j, status=status, contact_email=email, contact_name=name,
-                                  resume_path=str(pdf), note=how)
-            except Exception as e:
-                self.log(f"  failed: {e}")
-                self.store.update(j, status="error", note=str(e)[:300])
+            self._prepare_job(j)
         self.report()
+
+    def prepare_one(self, key: str) -> str:
+        """Prepare one job you picked, whatever its score or status. Returns the new status."""
+        j = self.store.get(key)
+        if j is None:
+            raise KeyError(key)
+        self._prepare_job(j)
+        self.report()
+        return j.status
+
+    def _prepare_job(self, j) -> None:
+        can_draft = bool(self.s.gmail_address and self.s.gmail_app_password)
+        self.log(f"\n[{j.score}] {j.title} @ {j.company}")
+        try:
+            tailored = tailor.tailor(self.resume, j, self.s.claude_model)
+            pdf, _ = tailor.write_outputs(tailored, j, self.s.output_dir)
+            folder = pdf.parent
+            email, name, how = contacts.find_contact(j, self.s.hunter_api_key)
+            self.log(f"  resume: {folder.name}/  |  contact: {email or 'none'} ({how})")
+
+            mail = emailer.compose(j, self.profile, tailored, name, self.s.claude_model)
+            sender = self.s.sender_email or self.s.gmail_address or self.profile.get("email", "")
+            msg = emailer.build_message(self.s.sender_name or self.profile.get("name", ""), sender,
+                                        email or "", mail["subject"], mail["body"], pdf)
+            emailer.save_eml(msg, folder)
+            (folder / "job.md").write_text(
+                f"# {j.title} at {j.company}\n\n- Score: {j.score} ({j.score_reason})\n- Location: {j.location}\n"
+                f"- Apply: {j.url}\n- Contact: {email or 'none found'} {('(' + name + ')') if name else ''} via {how}\n"
+                f"- Keywords covered: {', '.join(tailored.get('matched_keywords', []))}\n"
+                f"- Gaps (not added, you lack these): {', '.join(tailored.get('missing_keywords', []))}\n\n"
+                f"## Email\n\nSubject: {mail['subject']}\n\n{mail['body']}\n\n## Job description\n\n{j.description}\n"
+            )
+            status = "prepared"
+            if email and can_draft:
+                emailer.save_gmail_draft(msg, self.s.gmail_address, self.s.gmail_app_password)
+                status = "drafted"
+                self.log("  Gmail draft saved, ready for you to review and send.")
+            self.store.update(j, status=status, contact_email=email, contact_name=name,
+                              resume_path=str(pdf), note=how)
+        except Exception as e:
+            self.log(f"  failed: {e}")
+            self.store.update(j, status="error", note=str(e)[:300])
+
+    # ---- dashboard: search with your own keywords instead of config.yaml's
+    LIVE_SOURCES = ("adzuna", "jsearch", "remotive", "greenhouse", "lever", "linkedin")
+
+    def search_live(self, roles: list[str], locations: list[str], source_names: list[str]) -> dict:
+        """Run the chosen sources with these roles/locations. Saves new jobs and returns
+        {"found", "new", "keys"}; keys covers every result, including ones already stored."""
+        cfg = {n: {**self.s.sources.get(n, {}), "enabled": n in source_names} for n in self.LIVE_SOURCES}
+        s = replace(self.s, roles=roles or self.s.roles, locations=locations or self.s.locations, sources=cfg)
+        self.log(f"Searching {', '.join(source_names) or 'no sources'} for {s.roles} in {s.locations}...")
+        found = sources.collect(s, self.log)
+        new, keys = 0, []
+        for j in found:
+            if self.store.add(j):
+                new += 1
+                keys.append(j.key)
+            else:
+                k = self.store.existing_key(j)
+                if k:
+                    keys.append(k)
+        self.log(f"{len(found)} results, {new} new jobs saved.")
+        return {"found": len(found), "new": new, "keys": list(dict.fromkeys(keys))}
 
     def report(self) -> None:
         path = self.s.output_dir / "report.csv"

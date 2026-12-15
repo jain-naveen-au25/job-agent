@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Job Agent Dashboard</title>
+  <link rel="stylesheet" href="/static/dashboard.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Job Agent</h1>
+    <p class="muted">Search, score and prepare applications. Nothing is sent: drafts wait in Gmail for you.</p>
+  </div>
+  <button id="score-btn" class="btn">Score new jobs with Claude</button>
+</header>
+
+<section class="stats" id="stats" aria-label="Job counts"></section>
+
+<section class="panel">
+  <h2>Find new jobs</h2>
+  <form id="live-form" class="live">
+    <label>Job titles or keywords
+      <input id="live-roles" placeholder="e.g. Backend Engineer, Python Developer" required>
+    </label>
+    <label>Locations
+      <input id="live-locations" placeholder="e.g. Bangalore, Remote">
+    </label>
+    <fieldset id="live-sources"><legend>Sources</legend></fieldset>
+    <button class="btn primary" type="submit">Search job boards</button>
+  </form>
+</section>
+
+<section class="panel task hidden" id="task" aria-live="polite">
+  <div class="task-head">
+    <span id="task-title"></span>
+    <button id="task-toggle" class="link" type="button">Show log</button>
+  </div>
+  <pre id="task-log" class="hidden"></pre>
+</section>
+
+<section class="panel">
+  <div class="filters">
+    <input id="f-q" type="search" placeholder="Search saved jobs: title, company, location, skills...">
+    <select id="f-status"><option value="">All statuses</option></select>
+    <select id="f-source"><option value="">All sources</option></select>
+    <select id="f-score">
+      <option value="">Any score</option>
+      <option value="50">50+</option>
+      <option value="70">70+</option>
+      <option value="85">85+</option>
+    </select>
+    <select id="f-sort">
+      <option value="score">Best score</option>
+      <option value="newest">Recently added</option>
+      <option value="posted">Recently posted</option>
+      <option value="company">Company A-Z</option>
+    </select>
+    <label class="check"><input id="f-starred" type="checkbox"> Shortlisted</label>
+    <label class="check"><input id="f-last" type="checkbox"> Last search only</label>
+  </div>
+  <p id="count" class="muted"></p>
+  <ul id="results" class="results"></ul>
+  <div class="pager">
+    <button id="prev" class="btn" type="button">Previous</button>
+    <span id="page" class="muted"></span>
+    <button id="next" class="btn" type="button">Next</button>
+  </div>
+</section>
+
+<aside id="drawer" class="drawer hidden" aria-label="Job details">
+  <button id="drawer-close" class="link close" type="button" aria-label="Close">&times;</button>
+  <div id="drawer-body"></div>
+</aside>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script src="/static/dashboard.js"></script>
+</body>
+</html>

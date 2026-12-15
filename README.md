@@ -56,6 +56,23 @@ python main.py list --status drafted
 Or run the steps one at a time: `search`, `score`, `prepare`. Then open Gmail → Drafts, read
 each draft, and send the ones you like.
 
+### Dashboard
+
+```bash
+python main.py dashboard          # then open http://127.0.0.1:5000  (--port to change)
+```
+
+- **Search saved jobs** by title, company, location or skills; filter by status, source, score,
+  shortlist; sort by score, date or company.
+- **Find new jobs**: type your own titles/keywords and locations, pick sources, and search the job
+  boards live. New results are saved and shown under "Last search only".
+- **Score new jobs with Claude**, then open any job to **Prepare application** (tailored resume +
+  recruiter email + Gmail draft), **Skip/Restore** it, or **Shortlist** it (★). Prepared files
+  (PDF, DOCX, email, job.md) open from the job panel.
+
+It listens on 127.0.0.1 only and has no login, so keep it on your own machine. Slow steps run one at a
+time in the background, with a live log.
+
 To run it every morning, schedule it with cron (Linux/macOS) or Task Scheduler (Windows):
 `0 9 * * * cd /path/to/job-agent && python main.py run --limit 5`
 
